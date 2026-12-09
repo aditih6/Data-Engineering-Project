@@ -57,6 +57,7 @@ class BfarmSpider(scrapy.Spider):
     name = "bfarm"
     start_urls = [START]
     custom_settings = {**POLITE, "DOWNLOAD_DELAY": 3}
+    PAGE_SIZE = 25
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
@@ -78,17 +79,20 @@ class BfarmSpider(scrapy.Spider):
 
         if total and len(self.seen) >= total:
             return
-        nxt = response.xpath('//a[contains(normalize-space(.), "Nächste")]')
-        link_id = nxt.attrib.get("id") if nxt else None
-        if not link_id:
-            return
-        # JSF commandLink: post the enclosing form back with the link's id as a param.
-        # (if the site switches to PrimeFaces AJAX paging, copy the extra form fields
-        # from DevTools > Network into formdata)
+
+        # Trinidad paging: the "Naechste 25" link runs
+        #   _navSubmit('meldungenForm', 'goto', 'meldungenForm:le_table', 1, '26')
+        # which fills the form's hidden source/event/value fields and posts it.
+        # value is the 1-based row number the next page starts at.
+        next_start = self.page_no * self.PAGE_SIZE + 1
         yield scrapy.FormRequest.from_response(
             response,
-            formxpath=f'//a[@id="{link_id}"]/ancestor::form',
-            formdata={link_id: link_id},
+            formid="meldungenForm",
+            formdata={
+                "source": "meldungenForm:le_table",
+                "event": "goto",
+                "value": str(next_start),
+            },
             dont_click=True,
             callback=self.parse,
             dont_filter=True,
