@@ -1,0 +1,80 @@
+# One file for all 4 PCs.
+#   Every PC (node1..node4):   docker compose up -d                -> datanode + nodemanager (a Hadoop worker)
+#   Master PC (node1) only:    docker compose --profile master up -d -> + namenode, resourcemanager, mongo, mysql
+#   Crawl + ingest (node1):    docker compose run --rm crawler bash run_pipeline.sh
+#
+# network_mode: host + Tailscale = containers on different PCs reach each other as node1..node4.
+
+x-node: &node
+  network_mode: host
+  env_file: .env
+  restart: unless-stopped
+  extra_hosts:
+    - "node1:${NODE1_IP}"
+    - "node2:${NODE2_IP}"
+    - "node3:${NODE3_IP}"
+    - "node4:${NODE4_IP}"
+
+x-hadoop: &hadoop
+  <<: *node
+  build: docker/hadoop
+  image: medshortage/hadoop:3.4.3
+
+services:
+  # ---- Hadoop worker: runs on EVERY PC ----
+  datanode:
+    <<: *hadoop
+    container_name: datanode
+    command: datanode
+    volumes: [datanode:/hadoop/dfs]
+
+  nodemanager:
+    <<: *hadoop
+    container_name: nodemanager
+    command: nodemanager
+
+  # ---- Master services: node1 only ----
+  namenode:
+    <<: *hadoop
+    container_name: namenode
+    command: namenode
+    volumes: [namenode:/hadoop/dfs]
+    profiles: [master]
+
+  resourcemanager:
+    <<: *hadoop
+    container_name: resourcemanager
+    command: resourcemanager
+    profiles: [master]
+
+  mongo:
+    <<: *node
+    image: mongo:8
+    container_name: mongo
+    volumes: [mongo:/data/db]
+    profiles: [master]
+
+  mysql:
+    <<: *node
+    image: mysql:8
+    container_name: mysql
+    volumes:
+      - mysql:/var/lib/mysql
+      - ./ingest/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    profiles: [master]
+
+  # ---- Crawler + ingest tools (run on demand) ----
+  crawler:
+    <<: *node
+    build: docker/crawler
+    image: medshortage/crawler
+    restart: "no"
+    working_dir: /app
+    volumes: [".:/app"]
+    profiles: [tools]
+
+volumes:
+  datanode:
+  namenode:
+  mongo:
+  mysql:

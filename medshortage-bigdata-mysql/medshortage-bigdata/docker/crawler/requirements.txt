@@ -1,0 +1,8 @@
+scrapy
+beautifulsoup4
+lxml
+playwright
+requests
+hdfs
+pymongo
+pymysql

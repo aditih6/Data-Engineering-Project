@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<configuration>
+  <!-- Every block is stored on 3 of the 4 DataNodes, so one PC can go offline without data loss. -->
+  <property><name>dfs.replication</name><value>3</value></property>
+
+  <property><name>dfs.namenode.name.dir</name><value>file:///hadoop/dfs/name</value></property>
+  <property><name>dfs.datanode.data.dir</name><value>file:///hadoop/dfs/data</value></property>
+  <property><name>dfs.permissions.enabled</name><value>false</value></property>
+
+  <!-- Listen on all interfaces (incl. Tailscale), advertise the team hostname node1..node4 -->
+  <property><name>dfs.namenode.rpc-bind-host</name><value>0.0.0.0</value></property>
+  <property><name>dfs.namenode.http-bind-host</name><value>0.0.0.0</value></property>
+  <property><name>dfs.datanode.hostname</name><value>${env.NODE_NAME}</value></property>
+  <property><name>dfs.client.use.datanode.hostname</name><value>true</value></property>
+  <property><name>dfs.datanode.use.datanode.hostname</name><value>true</value></property>
+  <property><name>dfs.namenode.datanode.registration.ip-hostname-check</name><value>false</value></property>
+
+  <!-- Redundancy test: declare a stopped DataNode dead after ~90 s instead of the default 10.5 min -->
+  <property><name>dfs.heartbeat.interval</name><value>3</value></property>
+  <property><name>dfs.namenode.heartbeat.recheck-interval</name><value>30000</value></property>
+
+  <!-- If a DataNode dies mid-write, continue the write on the remaining nodes instead of failing -->
+  <property><name>dfs.client.block.write.replace-datanode-on-failure.best-effort</name><value>true</value></property>
+</configuration>

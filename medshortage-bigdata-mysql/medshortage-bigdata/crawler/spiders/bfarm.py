@@ -1,0 +1,81 @@
+"""Site 1: BfArM drug shortage register (dynamic JSF page, paging by form postback).
+
+    scrapy runspider crawler/spiders/bfarm.py
+"""
+import re
+
+import scrapy
+from bs4 import BeautifulSoup
+
+from common import POLITE, put
+
+START = "https://anwendungen.pharmnet-bund.de/lieferengpassmeldungen/faces/public/meldungen.xhtml"
+
+
+def norm(header):
+    """'AM-Bezeichnung' -> 'am_bezeichnung', 'Datum der letzten Meldung' -> 'datum_der_letzten_meldung'"""
+    return re.sub(r"[^a-z0-9]+", "_", header.lower()).strip("_")
+
+
+def parse_table(html):
+    """Return (rows, total). Columns are mapped by header text, not position."""
+    soup = BeautifulSoup(html, "html.parser")
+    m = re.search(r"gefundene Lieferengp\w+:\s*(\d+)", soup.get_text(" "))
+    total = int(m.group(1)) if m else None
+
+    table = next((t for t in soup.find_all("table")
+                  if any("PZN" in th.get_text() for th in t.find_all("th"))), None)
+    if table is None:
+        return [], total
+    headers = [norm(th.get_text(" ", strip=True)) for th in table.find_all("th")]
+    rows = []
+    for tr in table.find_all("tr"):
+        cells = [td.get_text(" ", strip=True) for td in tr.find_all("td", recursive=False)]
+        if len(cells) == len(headers):  # skips expanded detail rows / colspan rows
+            row = dict(zip(headers, cells))
+            row.pop("details", None)
+            if row.get("pzn"):
+                rows.append(row)
+    return rows, total
+
+
+class BfarmSpider(scrapy.Spider):
+    name = "bfarm"
+    start_urls = [START]
+    custom_settings = {**POLITE, "DOWNLOAD_DELAY": 3}
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.seen, self.page_no = set(), 0
+
+    def parse(self, response):
+        self.page_no += 1
+        put(f"/data/raw/bfarm/pages/page_{self.page_no:03d}.html", response.body)
+
+        rows, total = parse_table(response.text)
+        new = [r for r in rows if (r["pzn"], r.get("enr")) not in self.seen]
+        if not new:
+            self.logger.info("No new rows on page %d; stopping.", self.page_no)
+            return
+        for r in new:
+            self.seen.add((r["pzn"], r.get("enr")))
+            yield {**r, "source_url": START}
+        self.logger.info("%d / %s rows", len(self.seen), total)
+
+        if total and len(self.seen) >= total:
+            return
+        nxt = response.xpath('//a[contains(normalize-space(.), "Nächste")]')
+        link_id = nxt.attrib.get("id") if nxt else None
+        if not link_id:
+            return
+        # JSF commandLink: post the enclosing form back with the link's id as a param.
+        # (if the site switches to PrimeFaces AJAX paging, copy the extra form fields
+        # from DevTools > Network into formdata)
+        yield scrapy.FormRequest.from_response(
+            response,
+            formxpath=f'//a[@id="{link_id}"]/ancestor::form',
+            formdata={link_id: link_id},
+            dont_click=True,
+            callback=self.parse,
+            dont_filter=True,
+        )
