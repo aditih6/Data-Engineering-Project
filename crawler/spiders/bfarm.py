@@ -18,24 +18,38 @@ def norm(header):
 
 
 def parse_table(html):
-    """Return (rows, total). Columns are mapped by header text, not position."""
+    """Return (rows, total).
+
+    The page has two tables with a PZN header: the search filter at the top
+    (its headers end with a colon, "PZN:") and the results table below it. The
+    results table's header cells carry ids like meldungenForm:le_table:j_idt144,
+    so that id marks the real columns. Rows are matched by cell count, which
+    skips the expanded detail rows.
+    """
     soup = BeautifulSoup(html, "html.parser")
     m = re.search(r"gefundene Lieferengp\w+:\s*(\d+)", soup.get_text(" "))
     total = int(m.group(1)) if m else None
 
-    table = next((t for t in soup.find_all("table")
-                  if any("PZN" in th.get_text() for th in t.find_all("th"))), None)
-    if table is None:
+    header_cells = [th for th in soup.find_all("th") if "le_table" in (th.get("id") or "")]
+    if not header_cells:
+        table = next((t for t in soup.find_all("table")
+                      if any(th.get_text(strip=True) == "PZN" for th in t.find_all("th"))), None)
+        header_cells = table.find_all("th") if table else []
+    if not header_cells:
         return [], total
-    headers = [norm(th.get_text(" ", strip=True)) for th in table.find_all("th")]
+    headers = [norm(th.get_text(" ", strip=True)) for th in header_cells]
+
     rows = []
-    for tr in table.find_all("tr"):
+    for tr in soup.find_all("tr"):
         cells = [td.get_text(" ", strip=True) for td in tr.find_all("td", recursive=False)]
-        if len(cells) == len(headers):  # skips expanded detail rows / colspan rows
-            row = dict(zip(headers, cells))
-            row.pop("details", None)
-            if row.get("pzn"):
-                rows.append(row)
+        if len(cells) == len(headers) + 1:   # leading "Details" expander cell
+            cells = cells[1:]
+        if len(cells) != len(headers):
+            continue
+        row = dict(zip(headers, cells))
+        row.pop("details", None)
+        if row.get("pzn"):
+            rows.append(row)
     return rows, total
 
 
