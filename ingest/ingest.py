@@ -198,25 +198,35 @@ def to_mysql(conn, data):
         print(f"MySQL {table}: {cur.fetchone()[0]} rows")
 
 
-def main():
+def main(what="all"):
+    """what: 'all' (default), 'mongo' or 'mysql' -- so the two halves can be run
+    separately, on different machines if the team wants to split the work."""
     e = os.environ
     data = load_hdfs()
-    mongo = MongoClient(e.get("MONGO_URL") or
-                        f"mongodb://{e['MONGO_INITDB_ROOT_USERNAME']}:{e['MONGO_INITDB_ROOT_PASSWORD']}@localhost:27017")
-    to_mongo(mongo["medshortage"], data)
-    conn = pymysql.connect(
-        host=e.get("MYSQL_HOST", "localhost"),
-        user=e.get("MYSQL_USER", "root"),
-        password=e.get("MYSQL_PASSWORD") or e.get("MYSQL_ROOT_PASSWORD"),
-        database=e.get("MYSQL_DATABASE", "medshortage"),
-        autocommit=False,
-    )
-    try:
-        run_schema(conn.cursor())  # does nothing if the tables already exist
-        to_mysql(conn, data)
-    finally:
-        conn.close()
+
+    if what in ("all", "mongo"):
+        mongo = MongoClient(e.get("MONGO_URL") or
+                            f"mongodb://{e['MONGO_INITDB_ROOT_USERNAME']}:{e['MONGO_INITDB_ROOT_PASSWORD']}@localhost:27017")
+        to_mongo(mongo["medshortage"], data)
+
+    if what in ("all", "mysql"):
+        conn = pymysql.connect(
+            host=e.get("MYSQL_HOST", "localhost"),
+            user=e.get("MYSQL_USER", "root"),
+            password=e.get("MYSQL_PASSWORD") or e.get("MYSQL_ROOT_PASSWORD"),
+            database=e.get("MYSQL_DATABASE", "medshortage"),
+            autocommit=False,
+        )
+        try:
+            run_schema(conn.cursor())
+            to_mysql(conn, data)
+        finally:
+            conn.close()
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    arg = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if arg not in ("all", "mongo", "mysql"):
+        sys.exit("usage: python ingest/ingest.py [all|mongo|mysql]")
+    main(arg)
