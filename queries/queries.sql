@@ -32,16 +32,17 @@ GROUP BY i.name
 HAVING COUNT(DISTINCT pi.product_id) >= 2
 ORDER BY us_packagers_found ASC, german_products_short DESC LIMIT 10;
 
--- === Q4. Which drugs in shortage are being tested in clinical trials that are still active? ===
+-- === Q4. Which drugs in shortage have been studied in clinical trials, and how did those trials end? ===
 SELECT i.name AS ingredient,
-       COUNT(DISTINCT t.trial_id)              AS active_trials,
+       COUNT(DISTINCT t.trial_id)                       AS trials,
+       SUM(t.status = 'COMPLETED')                      AS completed,
+       SUM(t.status IN ('TERMINATED', 'WITHDRAWN'))     AS stopped_early,
        GROUP_CONCAT(DISTINCT t.sponsor SEPARATOR '; ') AS sponsors
 FROM trial_ingredients ti
 JOIN clinical_trials t ON t.trial_id = ti.trial_id
 JOIN active_ingredients i ON i.ingredient_id = ti.ingredient_id
-WHERE t.status IN ('RECRUITING', 'NOT_YET_RECRUITING', 'ACTIVE_NOT_RECRUITING', 'ENROLLING_BY_INVITATION')
-  AND EXISTS (SELECT 1 FROM product_ingredients pi WHERE pi.ingredient_id = i.ingredient_id)
-GROUP BY i.name ORDER BY active_trials DESC LIMIT 10;
+WHERE EXISTS (SELECT 1 FROM product_ingredients pi WHERE pi.ingredient_id = i.ingredient_id)
+GROUP BY i.name ORDER BY trials DESC LIMIT 10;
 
 -- === Q5. Is the situation getting worse? New shortages per month + running total ===
 SELECT DATE_FORMAT(start_date, '%Y-%m')                              AS month,
@@ -70,17 +71,17 @@ JOIN drug_labels l ON l.ingredient_id = i.ingredient_id
 LEFT JOIN media m ON m.label_id = l.label_id
 GROUP BY i.name ORDER BY images DESC LIMIT 10;
 
--- === Q8. Largest active clinical trials studying an ingredient currently in shortage ===
+-- === Q8. Largest clinical trials (by enrollment) studying an ingredient currently in shortage ===
 SELECT i.name                                           AS ingredient,
-       t.title,
-       t.sponsor,
+       t.nct_id,
+       t.status,
        t.enrollment,
-       JSON_UNQUOTE(JSON_EXTRACT(t.phases, '$[0]'))      AS phase
+       JSON_UNQUOTE(JSON_EXTRACT(t.phases, '$[0]'))      AS phase,
+       t.sponsor
 FROM clinical_trials t
 JOIN trial_ingredients ti ON ti.trial_id = t.trial_id
 JOIN active_ingredients i ON i.ingredient_id = ti.ingredient_id
-WHERE t.status IN ('RECRUITING', 'NOT_YET_RECRUITING', 'ACTIVE_NOT_RECRUITING', 'ENROLLING_BY_INVITATION')
-  AND t.enrollment IS NOT NULL
+WHERE t.enrollment IS NOT NULL
 ORDER BY t.enrollment DESC LIMIT 10;
 
 -- === Q9. Data freshness & coverage: how much data have we ingested from each source, and when? ===
