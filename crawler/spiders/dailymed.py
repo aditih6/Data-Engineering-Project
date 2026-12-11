@@ -74,7 +74,7 @@ class DailymedSpider(scrapy.Spider):
     name = "dailymed"
     custom_settings = POLITE
 
-    def start_requests(self):
+    async def start(self):   # Scrapy 2.13+ replaced start_requests() with start()
         for ing in ingredients_in_shortage(read_jsonl("/data/raw/bfarm/latest.jsonl")):
             url = f"{BASE}search.cfm?labeltype=all&query={quote_plus(ing)}&pagesize=20"
             yield scrapy.Request(url, self.parse_search, cb_kwargs={"ingredient": ing})

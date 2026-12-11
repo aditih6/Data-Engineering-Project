@@ -47,6 +47,9 @@ class _LocalFS:
     def read(self, path):
         return (self.root / path.lstrip("/")).read_bytes()
 
+    def list(self, path):
+        return sorted(p.name for p in (self.root / path.lstrip("/")).iterdir())
+
 
 _client = None
 

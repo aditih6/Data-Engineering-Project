@@ -10,7 +10,7 @@ set -uo pipefail
 SIZE_MB=${SIZE_MB:-256}       # 2 blocks of 128 MB
 DURATION=${DURATION:-300}     # seconds of continuous read/write
 LOG=redundancy_test.log
-H="docker exec namenode hdfs"
+H="docker exec datanode hdfs"
 exec > >(tee "$LOG") 2>&1
 
 live() { $H dfsadmin -report -live 2>/dev/null | grep -E "^Live datanodes|^Name:"; }
@@ -19,8 +19,8 @@ echo "===== $(date) | BEFORE: DataNodes ====="
 live
 
 echo "===== Creating ${SIZE_MB} MB test file in HDFS (replication 3) ====="
-docker exec namenode bash -c "head -c ${SIZE_MB}M /dev/urandom > /tmp/test.bin && md5sum /tmp/test.bin | cut -d' ' -f1 > /tmp/test.md5"
-EXPECTED=$(docker exec namenode cat /tmp/test.md5)
+docker exec datanode bash -c "head -c ${SIZE_MB}M /dev/urandom > /tmp/test.bin && md5sum /tmp/test.bin | cut -d' ' -f1 > /tmp/test.md5"
+EXPECTED=$(docker exec datanode cat /tmp/test.md5)
 $H dfs -mkdir -p /redundancy
 $H dfs -put -f /tmp/test.bin /redundancy/base.bin
 $H fsck /redundancy/base.bin -files -blocks -locations | grep -E "blk_|Average block replication"
@@ -30,7 +30,7 @@ reader() {
   i=0
   while [ $SECONDS -lt $end ]; do
     i=$((i+1))
-    got=$(docker exec namenode bash -c "hdfs dfs -cat /redundancy/base.bin 2>/dev/null | md5sum | cut -d' ' -f1")
+    got=$(docker exec datanode bash -c "hdfs dfs -cat /redundancy/base.bin 2>/dev/null | md5sum | cut -d' ' -f1")
     [ "$got" = "$EXPECTED" ] && echo "$(date +%T) READ  #$i OK" || echo "$(date +%T) READ  #$i FAIL ($got)"
   done
 }
