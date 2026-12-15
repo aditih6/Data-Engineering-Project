@@ -1,14 +1,5 @@
 -- MySQL schema, 9 tables. Gets loaded automatically the first time the mysql
--- container starts (mounted into docker-entrypoint-initdb.d).
---
--- How the 3 sources connect:
---  sources ─┬─< shortages >── drug_products ─< product_ingredients >─┐
---           ├─< drug_labels ─< media                                 ├── active_ingredients
---           └─< clinical_trials ─< trial_ingredients >───────────────┘
---  drug_labels >── active_ingredients
---
--- phases / conditions / interventions are stored as JSON columns since they're
--- variable-length lists (MySQL has no array type).
+
 
 CREATE TABLE IF NOT EXISTS sources (
     source_id   INT AUTO_INCREMENT PRIMARY KEY,
@@ -19,14 +10,14 @@ CREATE TABLE IF NOT EXISTS sources (
 
 CREATE TABLE IF NOT EXISTS active_ingredients (
     ingredient_id INT AUTO_INCREMENT PRIMARY KEY,
-    name          VARCHAR(255) UNIQUE NOT NULL    -- lower-case, e.g. 'amoxicillin'
+    name          VARCHAR(700) UNIQUE NOT NULL    -- lower-case, e.g. 'amoxicillin'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS drug_products (        -- German products (BfArM)
     product_id INT AUTO_INCREMENT PRIMARY KEY,
-    pzn        VARCHAR(50) UNIQUE NOT NULL,       -- Pharmazentralnummer
+    pzn        VARCHAR(255) UNIQUE NOT NULL,       -- Pharmazentralnummer
     name       TEXT,
-    atc_code   VARCHAR(20)
+    atc_code   VARCHAR(255)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS product_ingredients (
@@ -41,8 +32,8 @@ CREATE TABLE IF NOT EXISTS shortages (
     shortage_id       INT AUTO_INCREMENT PRIMARY KEY,
     product_id        INT NOT NULL,
     source_id         INT NOT NULL,
-    enr               VARCHAR(100),                -- BfArM report number
-    report_type       VARCHAR(100),                -- Erstmeldung / Änderungsmeldung ...
+    enr               VARCHAR(255),                -- BfArM report number
+    report_type       VARCHAR(255),                -- Erstmeldung / Änderungsmeldung ...
     start_date        DATE,
     end_date          DATE,                        -- expected end
     last_report_date  DATE,
@@ -55,7 +46,7 @@ CREATE TABLE IF NOT EXISTS shortages (
 
 CREATE TABLE IF NOT EXISTS drug_labels (           -- US labels (DailyMed)
     label_id      INT AUTO_INCREMENT PRIMARY KEY,
-    setid         VARCHAR(100) UNIQUE NOT NULL,
+    setid         VARCHAR(255) UNIQUE NOT NULL,
     source_id     INT NOT NULL,
     ingredient_id INT,
     title         TEXT,
@@ -72,7 +63,7 @@ CREATE TABLE IF NOT EXISTS media (                 -- images stored in HDFS
     label_id     INT NOT NULL,
     url          VARCHAR(767) UNIQUE NOT NULL,
     hdfs_path    TEXT NOT NULL,
-    content_type VARCHAR(100),
+    content_type VARCHAR(255),
     size_bytes   BIGINT,
     sha256       CHAR(64),
     FOREIGN KEY (label_id) REFERENCES drug_labels (label_id) ON DELETE CASCADE
@@ -80,10 +71,10 @@ CREATE TABLE IF NOT EXISTS media (                 -- images stored in HDFS
 
 CREATE TABLE IF NOT EXISTS clinical_trials (
     trial_id      INT AUTO_INCREMENT PRIMARY KEY,
-    nct_id        VARCHAR(20) UNIQUE NOT NULL,
+    nct_id        VARCHAR(50) UNIQUE NOT NULL,
     source_id     INT NOT NULL,
     title         TEXT,
-    status        VARCHAR(50),                     -- RECRUITING, COMPLETED, ...
+    status        VARCHAR(100),                     -- RECRUITING, COMPLETED, ...
     phases        JSON,
     sponsor       TEXT,
     start_date    DATE,
