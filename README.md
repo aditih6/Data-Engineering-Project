@@ -2,7 +2,7 @@
 
 A team project that crawls three dynamic medical websites, stores everything (records, raw pages,
 images) on a **4-node Hadoop cluster built from our own PCs**, loads it into **MongoDB** and
-**MySQL**, and answers 7 business questions about drug shortages in Germany.
+**MySQL**, and answers 9 business questions about drug shortages in Germany.
 Everything runs in **Docker**.
 
 ```
@@ -14,7 +14,7 @@ Everything runs in **Docker**.
  └──────────────────┬───────────────────┘   └───────┬────────┘ └───────┬────────┘ └───────┬────────┘
                     └──────────── Tailscale private network (100.x.x.x) ─────────────────────┘
 
-  Crawl (3 sites) ──► HDFS (replication 3) ──► MongoDB (raw documents) ──► MySQL (9 tables) ──► 7 SQL queries
+  Crawl (3 sites) ──► HDFS (replication 3) ──► MongoDB (raw documents) ──► MySQL (9 tables) ──► 9 SQL queries
 ```
 
 ## Requirement checklist
@@ -22,13 +22,13 @@ Everything runs in **Docker**.
 | Requirement | Where |
 |---|---|
 | Hadoop cluster, ≥ 4 workers, own PCs (not GCP), ≥ 1 worker per student PC | `docker-compose.yml`: every PC runs `datanode` + `nodemanager`; node1 also runs `namenode` + `resourcemanager` |
-| Crawl ≥ 1000 records from ≥ 3 dynamic websites | `crawler/` (≈ 550 shortages + ≈ 300 labels + up to 1 200 images + 600 trials) |
-| Media (images) | `crawler/spiders/dailymed.py` downloads drug label / package / structure images |
-| Store everything on HDFS automatically | `crawler/common.py`: records, raw HTML/JSON pages and images are written to HDFS **while crawling**; `run_pipeline.sh` + cron |
-| Redundancy test (turn off 1 worker while reading and saving) | `tests/redundancy_test.sh` |
-| Database with ≥ 5 tables | `ingest/schema.sql`: 9 MySQL tables (+ 4 MongoDB collections) |
+| Crawl ≥ 1000 records from ≥ 3 dynamic websites | `crawler/`: **1,257 records** = 548 BfArM shortages + 542 clinical trials + 167 DailyMed records (35 labels + 132 image records) |
+| Media (images) | `crawler/spiders/dailymed.py` downloads drug label / package images: 126 image files (≈ 16 MB) in HDFS |
+| Store everything on HDFS automatically | `crawler/common.py`: records, raw HTML/JSON pages and images are written to HDFS **while crawling** |
+| Redundancy test (turn off 1 worker while reading and saving) | `tests/redundancy_test.sh`: node2 stopped, 164 operations OK, 0 failed; fsck HEALTHY, replication 3.0 |
+| Database with ≥ 7 tables | `ingest/schema.sql`: 9 MySQL tables (+ 4 MongoDB collections) |
 | Ingest from HDFS to the database | `ingest/ingest.py` |
-| 7 business queries | `queries/queries.sql` (+ `queries/mongo_queries.js`) |
+| 9 business queries | `queries/queries.sql` (+ 4 MongoDB queries in `queries/mongo_queries.js`); results in `query_results.txt`, charts in `charts/` |
 
 ## The three websites
 
@@ -73,7 +73,7 @@ images → clinical trials testing that ingredient. MongoDB keeps the raw crawle
 
 ### 1. Every team member, on their own Ubuntu VM
 ```bash
-git clone https://github.com/Darshan0109/medshortage-bigdata && cd medshortage-bigdata
+git clone https://github.com/aditih6/Data-Engineering-Project.git && cd Data-Engineering-Project
 bash scripts/setup_node.sh       # installs Docker + Tailscale, joins the team network, prints your IP
 ```
 One person creates the Tailscale network at tailscale.com and invites the other three
@@ -104,18 +104,19 @@ docker compose run --rm crawler bash run_pipeline.sh
 docker exec namenode hdfs dfs -ls -R /data | head        # see the files on HDFS
 docker exec namenode hdfs dfs -count /data               # how many files / bytes
 ```
-**Run automatically every night** (node1, `crontab -e`):
+Optional, to run it every night (node1, `crontab -e`; we did not set this up):
 ```
-0 2 * * * cd ~/medshortage-bigdata && docker compose run --rm crawler bash run_pipeline.sh >> pipeline.log 2>&1
+0 2 * * * cd ~/Data-Engineering-Project && docker compose run --rm crawler bash run_pipeline.sh >> pipeline.log 2>&1
 ```
 
 ### 5. Redundancy test (node1, with a teammate ready to stop their worker)
 ```bash
-bash tests/redundancy_test.sh
-# while it runs, on e.g. node3:
+sudo SIZE_MB=4 DURATION=300 bash tests/redundancy_test.sh
+# while it runs, on node2:
 docker compose stop datanode nodemanager
 ```
-The script reads (checking the MD5 every time) and writes 256 MB files for 5 minutes, then shows
+The script reads (checking the MD5 every time) and writes test files for 5 minutes (we used 4 MB;
+the 256 MB default is too slow over Tailscale), then shows
 the dead node, the re-replication status (`fsck`) and how many operations succeeded.
 Everything is saved to `redundancy_test.log` for your report. Restart the worker afterwards:
 `docker compose start datanode nodemanager`.
@@ -131,10 +132,25 @@ docker exec -i mongo mongosh -u med -p <password> --authenticationDatabase admin
 | Q1 | Which therapeutic areas (ATC groups) have the most shortages ongoing right now? |
 | Q2 | Critical list: hospital-relevant shortages caused by production problems, longest first |
 | Q3 | Supply risk: which ingredients in shortage have the fewest US manufacturers? |
-| Q4 | Which drugs in shortage are being tested in active clinical trials, and by whom? |
+| Q4 | Which drugs in shortage have been studied in clinical trials, and how did those trials end? |
 | Q5 | Is the situation getting worse? New shortages per month + running total |
 | Q6 | Which reasons cause the longest shortages, and how often do they hit hospitals? |
 | Q7 | For which ingredients do we hold label images in HDFS, and how much storage do they use? |
+| Q8 | Which are the largest clinical trials (by enrollment) studying an ingredient in shortage? |
+| Q9 | How many records did we ingest from each source, and when? |
+
+### Results (from `query_results.txt`)
+| # | Result |
+|---|---|
+| Q1 | N05 psycholeptics 73 ongoing; L01 cancer drugs 36 (15 hospital-relevant); J01 antibiotics 30 |
+| Q2 | Longest: Hydrocortison PANPHARMA and Accusol 35, 2019 → 2027, 3,105 days |
+| Q3 | Quetiapine short in 42 German products; 0 US packagers matched (German vs English names) |
+| Q4 | Buprenorphine 24 trials (23 completed) |
+| Q5 | ≈ 10 new reports/month in 2024–25, 61 in Nov 2026; 548 in total |
+| Q6 | Production problem: 230 reports, 508.6 days on average, 33.9 % hospital-relevant |
+| Q7 | e.g. alprostadil, aprepitant, entecavir: 12 images each |
+| Q8 | Simvastatin, NCT00000620, 10,251 patients |
+| Q9 | BfArM 548 · ClinicalTrials 542 · DailyMed 35 labels |
 
 ---
 
@@ -151,5 +167,7 @@ HDFS_LOCAL_DIR=/tmp/fakehdfs MYSQL_HOST=localhost MYSQL_USER=root MYSQL_PASSWORD
   click "Nächste 25" and add the extra form fields to `formdata` in `crawler/spiders/bfarm.py`.
 - **ClinicalTrials.gov fields are empty:** the site changed its data format. Titles still come from
   the page; adjust the keys in `parse_study()` in `crawler/clinicaltrials.py`.
-- **Few DailyMed hits:** German ingredient names sometimes differ from US ones (e.g. *Metamizol*).
-  Matching ones (amoxicillin, ibuprofen, …) still give hundreds of labels.
+- **Few DailyMed hits:** German ingredient names often differ from US ones (e.g. *quetiapinfumarat* vs
+  *quetiapine*), so only 35 labels were found. Mapping both sides to a standard code (ATC/RxNorm) would fix this.
+- **"Data too long for column" during ingest:** use the current `ingest/schema.sql` (wider columns), or
+  widen the column with `ALTER TABLE ... MODIFY ...` on an existing database.
