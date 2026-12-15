@@ -1,8 +1,7 @@
 .env
 __pycache__/
 *.log
+*.swp
 .scrapy/
 *.tar.gz
-*.tar.gz
-hdfscopy/
 hdfscopy/
