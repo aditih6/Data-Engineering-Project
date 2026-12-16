@@ -1,4 +1,4 @@
-"""Ingest: HDFS -> MongoDB (raw documents) -> MySQL (9-table relational model).
+"""Ingest: HDFS -> MongoDB (raw documents) and MySQL (9-table relational model).
 
     python ingest/ingest.py
 """
