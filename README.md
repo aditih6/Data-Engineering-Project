@@ -14,7 +14,8 @@ Everything runs in **Docker**.
  └──────────────────┬───────────────────┘   └───────┬────────┘ └───────┬────────┘ └───────┬────────┘
                     └──────────── Tailscale private network (100.x.x.x) ─────────────────────┘
 
-  Crawl (3 sites) ──► HDFS (replication 3) ──► MongoDB (raw documents) ──► MySQL (9 tables) ──► 9 SQL queries
+  Crawl (3 sites) ──► HDFS (replication 3) ──► ingest.py ──► MySQL (9 tables) ──► 9 SQL queries
+                                                        └──► MongoDB (raw documents, extra) ──► 4 queries
 ```
 
 ## Requirement checklist
@@ -26,9 +27,9 @@ Everything runs in **Docker**.
 | Media (images) | `crawler/spiders/dailymed.py` downloads drug label / package images: 126 image files (≈ 16 MB) in HDFS |
 | Store everything on HDFS automatically | `crawler/common.py`: records, raw HTML/JSON pages and images are written to HDFS **while crawling** |
 | Redundancy test (turn off 1 worker while reading and saving) | `tests/redundancy_test.sh`: node2 stopped, 164 operations OK, 0 failed; fsck HEALTHY, replication 3.0 |
-| Database with ≥ 7 tables | `ingest/schema.sql`: 9 MySQL tables (+ 4 MongoDB collections) |
+| Database with ≥ 5 tables | `ingest/schema.sql`: 9 MySQL tables (+ MongoDB as an extra NoSQL layer, 4 collections) |
 | Ingest from HDFS to the database | `ingest/ingest.py` |
-| 9 business queries | `queries/queries.sql` (+ 4 MongoDB queries in `queries/mongo_queries.js`); results in `query_results.txt`, charts in `charts/` |
+| 7 business queries | 9 SQL queries in `queries/queries.sql` (+ 4 MongoDB queries in `queries/mongo_queries.js`); results in `query_results.txt`, charts in `charts/` |
 
 ## The three websites
 
@@ -146,7 +147,7 @@ docker exec -i mongo mongosh -u med -p <password> --authenticationDatabase admin
 | Q2 | Longest: Hydrocortison PANPHARMA and Accusol 35, 2019 → 2027, 3,105 days |
 | Q3 | Quetiapine short in 42 German products; 0 US packagers matched (German vs English names) |
 | Q4 | Buprenorphine 24 trials (23 completed) |
-| Q5 | ≈ 10 new reports/month in 2024–25, 61 in Nov 2026; 548 in total |
+| Q5 | ≈ 6 new reports/month in 2024, ≈ 10 in 2025, 61 in Nov 2026; 548 in total (single snapshot, so ended shortages may be missing) |
 | Q6 | Production problem: 230 reports, 508.6 days on average, 33.9 % hospital-relevant |
 | Q7 | e.g. alprostadil, aprepitant, entecavir: 12 images each |
 | Q8 | Simvastatin, NCT00000620, 10,251 patients |
