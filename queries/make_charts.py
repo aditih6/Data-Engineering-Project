@@ -18,7 +18,7 @@ OUT.mkdir(exist_ok=True)
 conn = pymysql.connect(
     host=os.environ.get("MYSQL_HOST", "localhost"),
     user=os.environ.get("MYSQL_USER", "med"),
-    password=os.environ.get("MYSQL_PASSWORD", "123"),
+    password=os.environ.get("MYSQL_PASSWORD", ""),
     database=os.environ.get("MYSQL_DATABASE", "medshortage"),
 )
 
